@@ -1,6 +1,6 @@
 {
   "name": "model-compass",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Recommends a Claude model and effort level for each prompt, judged by the strongest model you have. The judge verifies itself against reference questions and upgrades itself when new models appear.",
   "author": {
     "name": "isageum",

@@ -31,7 +31,7 @@ import { readFileSync } from 'fs';
 import { spawn } from 'child_process';
 import { join } from 'path';
 import { ROOT, sp, readJson, writeJson, readLines, log, cycleLog, config, lock, setNotice, clearNotice, activeNotices, noticesFor, sweepSessions, policyHash } from './lib/state.mjs';
-import { DEFAULT_LADDER, cap, familyOf, guessFamily, versionOf, rankOf, cmpRank, bump, fitToLadder, shouldJudge, typedPart, isBrief, parseVerdict, recommend, message, matches, shouldStop, waitContext, plainContext, levelOf } from './lib/core.mjs';
+import { DEFAULT_LADDER, cap, familyOf, guessFamily, versionOf, rankOf, cmpRank, bump, fitToLadder, shouldJudge, typedPart, isBrief, parseVerdict, recommend, message, matches, shouldStop, shouldShow, waitContext, plainContext, levelOf } from './lib/core.mjs';
 import { claudeBin } from './lib/cli.mjs';
 import { normalize, currentLineup, seedLineup, topSeat, diffLineup } from './lib/lineup.mjs';
 import { judge, activeJudge, activeNotes, buildRubric } from './lib/judge.mjs';
@@ -108,17 +108,19 @@ function hook() {
   const given = input.model ? { model: typeof input.model === 'string' ? input.model : input.model.id, effort: typeof input.effort === 'string' ? input.effort : input.effort?.level ?? null } : null;
   const current = given?.model ? given : app || st.current;
   const res = judge({ prompt: typed, lastText: st.lastText, cfg, lineup }); // the judge gets only what the person typed (a note carries the titles of other sessions)
-  const wait = !!rec && shouldStop(res.verdict, current, { lineup, policy: cfg, mode: cfg.block_on || 'model', midTurn: st.midTurn, contextTokens: st.contextTokens, smallContext: cfg.worth?.small_context_tokens });
+  const wait = !!rec && shouldStop(res.verdict, current, { lineup, policy: cfg, mode: cfg.block_on || 'model', midTurn: st.midTurn, contextTokens: st.contextTokens ?? (st.fresh ? 0 : null), smallContext: cfg.worth?.small_context_tokens }); // the first instruction of a new session has no conversation to re-read (the cheapest moment to switch); that is not the same as "could not read it"
+  // No line for minor work (policy show_on: main). The judgment and the log line still happen: the learning loop can check later whether hiding it was right.
+  const show = shouldShow(res.verdict, current, wait, { policy: cfg, show: cfg.show_on });
   log({
     id: `${sid.slice(0, 8)}-${t0.getTime().toString(36)}`, t0: t0.toISOString(), session: sid, tp: input.transcript_path || undefined, ms: res.ms,
     verdict: res.verdict, current: current && { model: current.model, effort: current.effort }, judge: res.judgeId, effort: res.effort, shape: res.shape, cost: res.cost,
-    waited: wait, mid: st.midTurn || undefined, ctx: st.contextTokens ?? undefined, noted: noted || undefined, fresh: st.fresh || undefined,
+    waited: wait, shown: res.verdict && !show ? false : undefined, mid: st.midTurn || undefined, ctx: st.contextTokens ?? undefined, noted: noted || undefined, fresh: st.fresh || undefined,
     healed: res.healed || undefined, error: res.error, tokens: tokens(res.usage || {}),
   });
   afterJudge(res, current, cfg, lineup);
 
   let msg;
-  if (res.verdict) msg = message(res.verdict, current, lineup, cfg);
+  if (res.verdict) msg = show ? message(res.verdict, current, lineup, cfg) : undefined;
   else if (res.kind === 'auth') msg = '🧭 model-compass: the judge model call failed. Sign in to claude in a terminal (claude auth login).';
   const notes = noticesFor(sid);
   if (!msg && !notes.length) return; // other failures stay quiet; they are in the log
@@ -226,7 +228,7 @@ function report() {
   for (const [name, from] of [['Last 7 days', day(7)], ['Last 30 days', day(30)]]) {
     const rs = judged.filter((r) => r.ts > from);
     const cost = rs.reduce((n, r) => n + (r.cost || 0), 0);
-    L.push(`${name}: ${rs.length} judgments, median time ${med(rs.map((r) => r.ms)) ?? '-'}ms, total judging cost $${cost.toFixed(2)}${rs.some((r) => r.cost == null) ? ' (excluding old rows with no cost recorded)' : ''}, made the session wait ${rs.filter((r) => r.waited).length} times, mid-turn ${rs.filter((r) => r.mid).length} times, failed ${rs.filter((r) => !r.verdict).length} times.`);
+    L.push(`${name}: ${rs.length} judgments, median time ${med(rs.map((r) => r.ms)) ?? '-'}ms, total judging cost $${cost.toFixed(2)}${rs.some((r) => r.cost == null) ? ' (excluding old rows with no cost recorded)' : ''}, made the session wait ${rs.filter((r) => r.waited).length} times, hid the line for minor work ${rs.filter((r) => r.shown === false).length} times, mid-turn ${rs.filter((r) => r.mid).length} times, failed ${rs.filter((r) => !r.verdict).length} times.`);
   }
   const rows = table(cfg, lineup);
   const rel = (k) => rows.filter((r) => r.rel === k).length;
@@ -311,6 +313,15 @@ function selfTest() {
   ok('worth: going down, large work stops', shouldStop({ model: 'opus', effort: 'high', size: 'large' }, { model: 'claude-fable-5-2', effort: 'max' }, { ...W, contextTokens: 250000 }));
   ok('worth: going down, medium work stops only while the conversation is short', shouldStop({ model: 'opus', effort: 'high', size: 'medium' }, { model: 'claude-fable-5-2', effort: 'max' }, { ...W, contextTokens: 30000 }) && !shouldStop({ model: 'opus', effort: 'high', size: 'medium' }, { model: 'claude-fable-5-2', effort: 'max' }, { ...W, contextTokens: 250000 }));
   ok('worth: going up always stops', shouldStop({ model: 'fable', effort: 'high', size: 'small' }, { model: 'claude-opus-5-5', effort: 'max' }, W));
+  const M = { policy: P, show: 'main' };
+  const onFable = { model: 'claude-fable-5-2', effort: 'xhigh' };
+  ok('show always (default): a line even for minor work', shouldShow({ model: 'sonnet', effort: 'low', size: 'small' }, onFable, false, { policy: P }) && shouldShow({ model: 'sonnet', effort: 'low', size: 'answer' }, onFable, false, { policy: P, show: 'always' }));
+  ok('show main: no line for minor work (answer, small)', !shouldShow({ model: 'sonnet', effort: 'low', size: 'small' }, onFable, false, M) && !shouldShow({ model: 'fable', effort: 'high', size: 'answer' }, onFable, false, M));
+  ok('show main: a line for medium or larger work, and when the size is unknown', shouldShow({ model: 'sonnet', effort: 'high', size: 'medium' }, onFable, false, M) && shouldShow({ model: 'sonnet', effort: 'high', size: 'large' }, onFable, false, M) && shouldShow({ model: 'sonnet', effort: 'high' }, onFable, false, M));
+  ok('show main: a line whenever the session waits, even for minor work', shouldShow({ model: 'sonnet', effort: 'low', size: 'small' }, onFable, true, M));
+  ok('show main: a line for minor work when a higher model than the current one fits', shouldShow({ model: 'fable', effort: 'high', size: 'small' }, { model: 'claude-opus-5-5', effort: 'high' }, false, M) && !shouldShow({ model: 'opus', effort: 'max', size: 'small' }, { model: 'claude-opus-5-5', effort: 'high' }, false, M));
+  ok('show main: minor work is hidden when the current setting is unknown or the family is unknown', !shouldShow({ model: 'opus', effort: 'high', size: 'small' }, null, false, M) && !shouldShow({ model: 'opus', effort: 'high', size: 'small' }, { model: 'claude-zephyr-6', effort: 'high' }, false, M));
+  ok('show: no verdict, no line', !shouldShow(null, onFable, false, M) && !shouldShow(null, onFable, true, { policy: P }));
   ok('wait context has the watcher command and the recommendation line', waitContext('🧭 Recommended X', 'abc', '/p/advise.mjs').includes('--wait-switch --session abc') && waitContext('🧭 Recommended X', 'abc', '/p/advise.mjs').includes('🧭 Recommended X'));
   ok('odd session ids are refused', findTranscript('../../etc') === null && findAppRecord('../x', '../y') === null);
   ok('request count → size', sizeClass(1) === 'answer' && sizeClass(5) === 'small' && sizeClass(20) === 'medium' && sizeClass(21) === 'large');

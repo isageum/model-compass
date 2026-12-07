@@ -2,16 +2,16 @@
 
 **A self-verifying judge for Claude Code, plus the measured record of how it behaves.** It does not claim to save money. What has been confirmed, and what has not, is in the [report](docs/report-2026-12-05.md).
 
-Every time you send a substantive prompt in Claude Code, it puts a one-line recommendation at the top of the answer: which **model and effort level** the task needs.
+When you give Claude Code a piece of work, it puts a one-line recommendation at the top of the answer: which **model and effort level** the task needs. Small follow-ups inside that work (a short question, a commit, a push) are judged quietly and show nothing.
 
 ```
-🧭 Recommended Sonnet·high (fit: Sonnet·medium, plus one effort step) · now Fable·max. Switching models makes the new model re-read the conversation once. Why: a short fix of two comment typos
+🧭 Recommended Sonnet·xhigh (fit: Sonnet·high, plus one effort step) · now Fable·max. Switching models makes the new model re-read the conversation once. Why: converting forty report templates to a new layout, routine but large
 ⏸ Switch in the model menu and I will continue automatically. To go ahead as is, say "proceed".
 ```
 
 The tool never switches models for you. You decide.
 
-Why it exists: tasks that look hard to a person (coding, analysis) tempt you to always pick the top model. But what is hard for a person and what is hard for an AI are different things. So the tool asks the strongest model you can use, on every prompt, and shows you its answer.
+Why it exists: tasks that look hard to a person (coding, analysis) tempt you to always pick the top model. But what is hard for a person and what is hard for an AI are different things. So the tool asks the strongest model you can use, on every prompt, and shows you its answer when the work is big enough to matter.
 
 The tool also runs itself. When a new model appears, it notices, upgrades the judge, learns from the records it has collected, and re-verifies what it learned. A person sets only the policy.
 
@@ -23,7 +23,8 @@ The tool also runs itself. When a new model appears, it notices, upgrades the ju
 | Margin | `margin_steps: 1` | Recommendation = the judge's "just right" value plus one effort step. Code does this addition, not the judge. |
 | Family ranking | `families: [sonnet, opus, fable]` | Lowest first. **The machine never ranks a new family on its own.** |
 | Excluded families | `exclude: [haiku]` | Left out of recommendations. |
-| Pausing | `block_on: model` | If the recommended **model** differs from the current one, work does not start, so you have time to switch. Other values: `worth` (only when the switch is likely to pay off), `any`, `never`. |
+| Pausing | `block_on: worth` | If the recommended model differs from the current one **and the switch is likely to pay off**, work does not start, so you have time to switch. A recommendation to go up always pauses (a quality problem). A recommendation to go down pauses only for large work, or for medium work while the conversation is still short (60,000 tokens or less, including the first prompt of a new session). Other values: `model` (whenever the model differs), `any`, `never`. |
+| Showing | `show_on: main` | Minor work (a question answered in one reply, or a commit, push or small fix that takes a few tool calls) shows no 🧭 line. The line still shows when the tool pauses, and when the work is too much for the current model. Other value: `always` (a line for every verdict). |
 | Prompts to judge | `min_prompt_chars: 12` | Short replies such as "ok" or "go on", and slash commands, are skipped. When the desktop app puts a note in front of what you typed, the note is taken off first and only what you typed is judged. The first message of a session that another session started is a brief written by a model; when the app puts a note in front of it, it is skipped. |
 | Your own rules | `local_rules: []` | Rules of your own to add to the judging criteria. Empty by default (example below). |
 
@@ -58,6 +59,8 @@ To change the policy, copy `config.json` from the repository to `~/.claude/model
     -> gate -> promote, or hold and notify the person -> measure a new baseline
     -> re-verify learned notes and past cases with the new judge -> record the cycle
 ```
+
+In loop 1 the 🧭 line is shown for main work. Minor work is judged and logged without it (the "Showing" row in the policy table).
 
 Loops 2 and 3 are started in the background by the hook (`advise.mjs --cycle`). There is no scheduled task and no program to keep running. One hook is enough.
 
@@ -99,6 +102,7 @@ In Claude Code:
 - Installing enables one prompt hook and two commands (`/model-compass:next-model`, `/model-compass:model-advice`). It does not edit your settings files.
 - Removing: disable or delete it in `/plugin`. The state folder the tool wrote, `~/.claude/model-compass/`, stays behind. Delete that folder too for a clean removal.
 - If the first judgment shows a line saying you need to log in, run `claude auth login` once in a terminal.
+- A small first prompt shows nothing, by design: minor work is judged quietly (the "Showing" row in the policy table). To confirm the tool is working, run `/model-compass:model-advice` in the session, or `node advise.mjs --report` in the plugin folder.
 - On your first prompt after installing, the loop runs its first cycle in the background: read the lineup, verify the judge, measure the baseline (about 140 judgments, about 4 minutes, about $4). Judging works during that time.
 - When you receive a new version in which the rubric (`rubric.md`) or the reference questions (`golden.json`) changed, the next cycle measures the baseline again (about $4).
 
@@ -112,7 +116,7 @@ In Claude Code:
 | Reads transcripts (`~/.claude/projects/`): the current model and effort, the tail of the previous response, the model and request count actually used after a verdict | On each prompt, and in learning cycles | Read only |
 | Reads the desktop app's session files (macOS: `~/Library/Application Support/Claude/claude-code-sessions/`) for the current model and effort and for whether a tool set the session's title (the sign that another session started it), and finds the `claude` binary the app installed | On each prompt | Read only |
 | Writes state: the verdict log (the verdict, the judge's one-sentence reason, the transcript file path, cost, time; for a skipped brief, one line with the session id only), lineup, baseline, learned notes | On each prompt and each cycle | `~/.claude/model-compass/`. The prompt text is not written |
-| Starts background Node processes: one cycle of the loops, and a model-switch watcher (up to 10 minutes) | Every 6 hours, or after an app update; when the recommended model differs from the current one | Inside your computer |
+| Starts background Node processes: one cycle of the loops, and a model-switch watcher (up to 10 minutes) | Every 6 hours, or after an app update; when the tool pauses for a model switch | Inside your computer |
 
 ## Commands
 
@@ -132,12 +136,16 @@ Run the `node advise.mjs ...` commands in the folder where you downloaded this r
 
 ## When the model differs: switch and it continues automatically
 
+The tool is there to fit the model to the **main work**, the part that spends the tokens. One piece of work runs on as "instruction → work → small questions → done → commit → push", and asking again at each step only tires you. So the tool pauses only in the cases the "Pausing" row above describes. When it does:
+
 1. Claude in the session writes the 🧭 recommendation as the first line of its answer and does not start the work.
 2. It starts a watcher (`advise.mjs --wait-switch`) in the background and ends the turn.
 3. When you switch in the model menu, the watcher wakes up and carries out your original prompt from the start **on the new model**. You do not type anything again.
 4. To go ahead without switching, say "proceed". If nothing changes for 10 minutes, it proceeds with the current setting.
 
 If only the effort differs, it does not wait (changing effort costs nothing). It does not stop a message that you add while work is already running.
+
+A prompt whose line is hidden is still judged, and the log marks it `shown: false` (the time and cost of judging stay the same). Whether hiding it was right can be checked later against the number of requests the work actually took. `--report` counts these as "hid the line for minor work".
 
 ## Files
 
@@ -195,20 +203,21 @@ node advise.mjs --self-test
 node test/scenarios.mjs
 ```
 
-- `--self-test` checks the pure computation against known answers (74 checks).
-- `test/scenarios.mjs` uses a fake `claude` to invent "lineups that have not arrived yet" and runs every situation in the table above, plus the app putting a note in front of a prompt: 19 scenarios, 120 checks, about a minute, no cost (macOS and Linux). The fake `claude` imitates the shape the real `claude` returns. Its judge answers are replayed from `test/replay.json`, which holds answers the real judge gave to the Korean-language reference questions; the fake judge replays them by question id.
-- The experiments and measurements with a real model are in the report in `docs/`.
+- `--self-test` checks the pure computation against known answers (81 checks).
+- `test/scenarios.mjs` uses a fake `claude` to invent "lineups that have not arrived yet" and runs every situation in the table above, plus the app putting a note in front of a prompt and minor work staying quiet: 20 scenarios, 136 checks, about a minute, no cost (macOS and Linux). The scenarios pin pausing and showing to `model` and `always`; a scenario that needs other values sets them itself. The fake `claude` imitates the shape the real `claude` returns. Its judge answers are replayed from `test/replay.json`, which holds answers the real judge gave to the Korean-language reference questions; the fake judge replays them by question id.
+- The experiments and measurements with a real model are in the report in `docs/`. The report was written before `worth` and `show_on: main` became the defaults: where it calls `block_on: model` the current policy, read that as the policy at the time.
 
 ## Cost and limits (measurements are in the report)
 
 - **About the language of the measurements.** The tool is English-only now. All the measurements in this README and in the report were made on 2026-12-05 with the earlier Korean-language version of the rubric, reference questions and messages. The English rubric has not yet been measured with a real model, so treat the numbers below as the Korean version's numbers.
 - **Not a cost-saving tool.** In the first days of use, before the tool could pause for a switch, the recommended model was used in 4 of 46 cases where it differed from the current one. After the pause was added, the sample is too small to say. The downward switches made after installing lost money in total, because the work after each switch was small.
 - One judgment: re-judging 40 prompts that were really sent gave a median of 7.7 seconds and $0.04 at API list price (on a subscription it counts as usage). A short reference question with no conversation behind it takes 5 to 6 seconds and $0.03. While the judgment is pending, your prompt does not start.
-- Task-size prediction is still weak. On the same 40 prompts it got the size exactly right 45% of the time, and flagged 2 of 9 truly large tasks. So the size-aware pause mode `worth` exists, but the default is `model`. The log records the guessed size next to the actual size, so once records accumulate, the learning loop starts fixing this.
+- Task-size prediction is still weak. On the same 40 prompts it got the size exactly right 45% of the time, and flagged 2 of 9 truly large tasks. The default pause mode `worth` and the default `show_on: main` lean on that prediction anyway, because pausing on every small follow-up tired the user more than it helped. In the author's own use (a small sample), a pause that recommended a lower model for a small task rarely led to a switch; recommendations to go up were followed more often. The cost of that choice: a large task that the judge sizes as medium, in a session whose conversation is already long, passes with only the line and no pause, and a task the judge sizes as small shows nothing. To get the earlier behavior back, set `block_on: model` and `show_on: always`. The log records the guessed size next to the actual size and marks hidden lines, so once records accumulate, the learning loop starts fixing this.
+- Hiding the line does not skip the judgment. Every substantive prompt is still judged before it starts (the time and cost above), including the ones that show nothing.
 - Following the recommendation is up to you. Switching models makes the new model re-read the conversation so far (around $1 at the median on a long conversation). If the task is small, the switch costs more than the task. In the longer history, staying on a lower model for 20 or more requests paid off in 5 of 6 cases, and returning within 20 requests paid off in 1 of 7.
 - One baseline run: 140 judgments, about $4.1. It is measured only on first install, when the judge changes, and when the rubric text changes.
 - The current model and effort are read from the app's session files. **That file is not documented**, so it may become unreadable when the app changes. In that case the tool does not make you wait; it falls back to the transcript.
-- Reading past the app's note, and telling a brief from a person's first message, rely on two more undocumented things: the note the app puts in front of a message (a `<system-reminder>` block), and the title field in the same session file. They fail in different directions. If the title field changes, or the app stops adding the note, a brief is judged instead of skipped. If the app wraps its note in a different tag, the note is not taken off, and a prompt with a note in front is skipped with no verdict and no log line. A brief that arrives with no note in front is still judged, and when the recommended model differs it can hold a started session for up to 10 minutes. The brief rule was checked by replaying past transcripts and has not been watched live yet.
+- Reading past the app's note, and telling a brief from a person's first message, rely on two more undocumented things: the note the app puts in front of a message (a `<system-reminder>` block), and the title field in the same session file. They fail in different directions. If the title field changes, or the app stops adding the note, a brief is judged instead of skipped. If the app wraps its note in a different tag, the note is not taken off, and a prompt with a note in front is skipped with no verdict and no log line. A brief that arrives with no note in front is still judged, and when the tool pauses it can hold a started session for up to 10 minutes. The brief rule was checked by replaying past transcripts and has not been watched live yet.
 - Reading the lineup relies on a control request (`initialize`) that the Agent SDK uses. The model-list format in the response is documented, but the raw request shape is only partly documented.
 - A session cannot change its own model. You switch in the menu.
 - The judge's "why" text and the learned notes are text written by a model. Because they enter the log and the rubric, they are filtered on the way in: one line, a length limit, and no policy words.

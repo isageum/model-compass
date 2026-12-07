@@ -18,4 +18,4 @@ Use it to confirm that sessions opened before installing also get recommendation
 
 3. If it says "not connected", tell the user and suggest checking in the `/plugin` menu that model-compass is enabled. Do not change any settings.
 
-Good to know: the 🧭 recommendation line is shown only on the user's screen; the session's Claude does not see it. A session cannot change its own model.
+Good to know: with the default policy the 🧭 recommendation line appears for main work only (minor work such as a short question or a commit is judged but shows no line). The line is shown only on the user's screen; the session's Claude does not see it. A session cannot change its own model.

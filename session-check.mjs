@@ -75,7 +75,7 @@ const lastOk = [...mine].reverse().find((e) => e.verdict);
 
 // output
 const out = [];
-out.push(`model-compass: ${linked ? 'connected account-wide. This session also gets the 🧭 recommendation line from its next substantive instruction (shown only on your screen)' : 'not connected'}`);
+out.push(`model-compass: ${linked ? 'connected account-wide. This session is also judged from its next substantive instruction. The 🧭 recommendation line appears for main work, and is hidden for minor work when the policy (show_on) says so (shown only on your screen)' : 'not connected'}`);
 out.push(`Session: ${session || 'not found'} · started ${fmt(started)}`);
 if (mine.length) {
   const v = lastOk?.verdict;

@@ -12,6 +12,7 @@
   "margin_steps": 1,
   "timeout_seconds": 60,
   "min_prompt_chars": 12,
-  "block_on": "model",
+  "block_on": "worth",
+  "show_on": "main",
   "local_rules": []
 }

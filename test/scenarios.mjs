@@ -30,7 +30,7 @@ const LADDER = ['low', 'medium', 'high', 'xhigh', 'max'];
 // -- Test world: the state folder, fake lineup, policy file, app session records and transcripts all live in a temporary folder --
 function world(from = null) {
   const dir = mkdtempSync(join(tmpdir(), 'advisor-'));
-  const w = { dir, state: join(dir, 'state'), fakeState: join(dir, 'fake'), specFile: join(dir, 'spec.json'), cfgFile: join(dir, 'config.json'), app: join(dir, 'app'), home: join(dir, 'claude-home'), spec: clone(TODAY), cfg: clone(BASECFG) };
+  const w = { dir, state: join(dir, 'state'), fakeState: join(dir, 'fake'), specFile: join(dir, 'spec.json'), cfgFile: join(dir, 'config.json'), app: join(dir, 'app'), home: join(dir, 'claude-home'), spec: clone(TODAY), cfg: { ...clone(BASECFG), block_on: 'model', show_on: 'always' } }; // pausing and showing are values a person sets, so the test world pins them; a scenario that needs other values sets them itself
   worlds.push(dir);
   if (from) { cpSync(join(from, 'state'), w.state, { recursive: true }); cpSync(join(from, 'fake'), w.fakeState, { recursive: true }); }
   for (const d of [w.state, w.fakeState, join(w.app, 'a', 'b'), join(w.home, 'projects', 'p')]) mkdirSync(d, { recursive: true });
@@ -72,10 +72,10 @@ function session(w, sid, { model = 'claude-opus-5-5', effort = 'high', appRecord
     push({ type: 'user', timestamp: iso(at), uuid: `u${++n}`, message: { role: 'user', content: text } });
   };
   /** `requests` responses: only the last ends with text; the earlier ones call a tool. */
-  s.assistant = (text = 'Done.', { requests = 1, at = Date.now(), m = s.model, e = s.effort, stop = 'end_turn' } = {}) => {
+  s.assistant = (text = 'Done.', { requests = 1, at = Date.now(), m = s.model, e = s.effort, stop = 'end_turn', ctx = 40000 } = {}) => {
     for (let i = 0; i < requests; i++) {
       const last = i === requests - 1;
-      const usage = { input_tokens: 10, cache_read_input_tokens: 40000, cache_creation_input_tokens: 500, output_tokens: 200 };
+      const usage = { input_tokens: 10, cache_read_input_tokens: ctx, cache_creation_input_tokens: 500, output_tokens: 200 }; // ctx: size of the conversation so far (tokens)
       const id = `msg_${sid}_${++n}`;
       if (last) push({ type: 'assistant', timestamp: iso(at + i * 1000), effort: e, uuid: `a${n}`, message: { id, role: 'assistant', model: m, content: [{ type: 'text', text }], stop_reason: stop, usage } });
       else {
@@ -467,6 +467,94 @@ scenario('The app puts a note in front of an instruction', 'In a session with li
   a.userNoted([NOTE], 'Just go ahead with the current settings', Date.now() + 1500);
   const r = w.run(['--wait-switch', '--session', 's-noted', '--timeout', '8']);
   t.ok('the watcher notices a person\'s message that has a note in front', r.stdout.startsWith('direct:') && rows().pop().kind === 'wait-direct', r.stdout.slice(0, 120));
+});
+
+scenario('Minor work stays quiet', 'Recommendations and pauses are for the main work, the part that spends the tokens. Questions, checks, commits and pushes inside that work get no line and no pause. Large work, and work that is too much for the current model, are still announced', (t) => {
+  const w = installed();
+  w.cfg.block_on = 'worth'; w.cfg.show_on = 'main';
+  t.ok('the shipped policy file has known values for pausing and showing', ['model', 'worth', 'any', 'never'].includes(BASECFG.block_on) && ['always', 'main', undefined].includes(BASECFG.show_on), `${BASECFG.block_on} / ${BASECFG.show_on}`);
+  w.spec.answers = [
+    { match: 'Convert all', verdict: { model: 'sonnet', effort: 'high', size: 'large', prev: 'na' } },
+    { match: 'commit and push', verdict: { model: 'sonnet', effort: 'medium', size: 'small', prev: 'ok' } },
+    { match: 'in one line', verdict: { model: 'sonnet', effort: 'low', size: 'answer', prev: 'ok' } },
+    { match: 'Add a caption', verdict: { model: 'sonnet', effort: 'medium', size: 'medium', prev: 'ok' } },
+    { match: 'needs a redesign', verdict: { model: 'fable', effort: 'high', size: 'small', prev: 'ok' } },
+  ];
+  const BIG = 'Convert all forty report templates to the new page layout';
+  const COMMIT = 'Good, commit and push what you just did';
+  const ASK = 'Explain in one line why you split it that way';
+  const MID = 'Add a caption under each chart on the summary page';
+  const HARD = 'Decide whether the structure of this screen needs a redesign';
+  const rows = () => w.lines('log.jsonl');
+  const judged = () => w.calls().length;
+
+  // A. One piece of work runs on in a session (high model) whose conversation is already long: a large instruction → commit and push → a short question → medium work
+  const a = session(w, 's-flow', { model: 'claude-fable-5-2', effort: 'xhigh' });
+  a.user('Take a look at the templates folder', Date.now() - 90000); a.assistant('I looked through it.', { at: Date.now() - 80000, ctx: 250000 });
+  const n0 = judged();
+  const c1 = a.hook(BIG);
+  t.ok('large main work: it waits and gives time to switch, even for a recommendation to go down', c1.includes('🧭 Recommended Sonnet·xhigh') && c1.includes('--wait-switch') && rows().pop().waited === true && rows().pop().shown === undefined, c1.slice(0, 160));
+  a.assistant('Converted.', { ctx: 260000 });
+  const c2 = a.hook(COMMIT);
+  const r2 = rows().pop();
+  t.ok('the commit and push that follow: no line and no pause (nothing is passed to the session\'s Claude)', c2 === '', c2.slice(0, 160));
+  t.ok('it was still judged, and the log records it as hidden', judged() === n0 + 2 && r2.verdict?.model === 'sonnet' && r2.verdict.size === 'small' && r2.waited === false && r2.shown === false, JSON.stringify({ n: judged() - n0, v: r2.verdict, waited: r2.waited, shown: r2.shown }));
+  a.assistant('Committed and pushed.', { ctx: 262000 });
+  const c3 = a.hook(ASK);
+  t.ok('the short question that follows: no line and no pause', c3 === '' && rows().pop().shown === false && rows().pop().waited === false, c3.slice(0, 160));
+  a.assistant('I split it like this.', { ctx: 263000 });
+  const c4 = a.hook(MID);
+  const r4 = rows().pop();
+  t.ok('medium work, conversation already long: the line shows but it does not wait (switching would cost a re-read of the long conversation)', c4.includes('🧭 Recommended Sonnet·high') && !c4.includes('--wait-switch') && r4.waited === false && r4.shown === undefined, c4.slice(0, 160));
+
+  // B. In a session whose conversation is still short, medium work waits too
+  const b = session(w, 's-short', { model: 'claude-fable-5-2', effort: 'xhigh' });
+  b.assistant('Ready.', { ctx: 30000 });
+  const cb = b.hook(MID);
+  t.ok('medium work, short conversation: it waits', cb.includes('--wait-switch') && rows().pop().waited === true, cb.slice(0, 160));
+  const b2 = session(w, 's-first', { model: 'claude-fable-5-2', effort: 'xhigh' });
+  const cb2 = b2.hook(MID);
+  const rb2 = rows().pop();
+  t.ok('the first instruction of a new session (no response yet) waits when it is medium work: there is no conversation to re-read, so it is the cheapest moment to switch', cb2.includes('--wait-switch') && rb2.waited === true && rb2.fresh === true && rb2.ctx === undefined, JSON.stringify({ waited: rb2.waited, fresh: rb2.fresh, ctx: rb2.ctx }));
+  const b3 = session(w, 's-first-small', { model: 'claude-fable-5-2', effort: 'xhigh' });
+  const cb3 = b3.hook(COMMIT);
+  t.ok('even the first instruction of a new session gets no line and no pause when it is minor work', cb3 === '' && rows().pop().shown === false, cb3.slice(0, 160));
+
+  // C. Work that is too much for the current model is announced even if it looks minor
+  const c = session(w, 's-up', { model: 'claude-opus-5-5', effort: 'high' });
+  c.assistant('Fixed.', { ctx: 250000 });
+  const cc = c.hook(HARD);
+  t.ok('a recommendation to go up waits even when the work looks minor (a quality problem)', cc.includes('🧭 Recommended Fable·xhigh') && cc.includes('--wait-switch') && rows().pop().waited === true, cc.slice(0, 160));
+  c.user('Rewrite the payment screen from scratch'); c.midTurn();
+  c.queueOnly(HARD);
+  const cm = c.hook(HARD, { write: false });
+  t.ok('work too much for the current model, sent mid-turn: it does not wait, but the line shows', cm.includes('🧭 Recommended Fable·xhigh') && !cm.includes('--wait-switch') && rows().pop().shown === undefined, cm.slice(0, 160));
+  c.queueOnly(COMMIT);
+  const cq = c.hook(COMMIT, { write: false });
+  t.ok('a minor message sent mid-turn: no line', cq === '' && rows().pop().shown === false && rows().pop().mid === true, cq.slice(0, 160));
+
+  // D. A notice meant for the person still gets through when the line is hidden
+  w.write('notices.json', { 'test:hold': { text: 'Test notice: there is something for a person to decide', level: 'hold', since: iso(Date.now()), until: null } });
+  const d = session(w, 's-note', { model: 'claude-fable-5-2', effort: 'xhigh' });
+  d.assistant('Done.', { ctx: 250000 });
+  const cd = d.hook(COMMIT);
+  t.ok('a notice (🔔) is still added to the end of the answer when the line is hidden', cd.includes('🔔 Test notice') && !cd.includes('🧭') && rows().pop().shown === false, cd.slice(0, 200));
+  w.write('notices.json', {});
+
+  // E. Setting the policy back gives the earlier behavior
+  w.cfg.show_on = 'always';
+  const e = session(w, 's-always', { model: 'claude-fable-5-2', effort: 'xhigh' });
+  e.assistant('Done.', { ctx: 250000 });
+  const ce = e.hook(COMMIT);
+  t.ok('with showing set to always, minor work shows the line (it does not wait)', ce.includes('🧭 Recommended Sonnet·high') && !ce.includes('--wait-switch') && rows().pop().shown === undefined, ce.slice(0, 160));
+  w.cfg.block_on = 'model'; w.cfg.show_on = 'main';
+  const f = session(w, 's-model', { model: 'claude-fable-5-2', effort: 'xhigh' });
+  f.assistant('Done.', { ctx: 250000 });
+  const cf = f.hook(COMMIT);
+  t.ok('with pausing set to model, minor work waits too, and a line is never hidden when the session waits', cf.includes('--wait-switch') && cf.includes('🧭 Recommended Sonnet·high') && rows().pop().waited === true && rows().pop().shown === undefined, cf.slice(0, 160));
+
+  const rep = w.run(['--report']).stdout;
+  t.ok('the report shows how many lines were hidden', /hid the line for minor work 5 times/.test(rep), (rep.match(/Last 7 days[^\n]*/) || [''])[0].slice(0, 200));
 });
 
 scenario('A person changes the policy','When the policy file is edited, a cycle runs right away at the next instruction to apply it. Even a judge pinned lower moves only after verification', (t) => {
