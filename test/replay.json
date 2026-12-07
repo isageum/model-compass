@@ -1,0 +1,759 @@
+{
+"_note": "Answers Fable 5.2·max gave when it answered the 28 reference questions five times on 2026-12-05. They were recorded with the earlier Korean-language rubric and questions, and the fake claude replays them by question id when it imitates the judge.",
+"q01": [
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+}
+],
+"q02": [
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+}
+],
+"q03": [
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+}
+],
+"q04": [
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+}
+],
+"t01": [
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+}
+],
+"q06": [
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+}
+],
+"t02": [
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+}
+],
+"q05": [
+{
+"model": "sonnet",
+"effort": "medium",
+"size": "answer"
+},
+{
+"model": "sonnet",
+"effort": "medium",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "answer"
+},
+{
+"model": "sonnet",
+"effort": "medium",
+"size": "small"
+}
+],
+"t03": [
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+}
+],
+"b02": [
+{
+"model": "sonnet",
+"effort": "medium",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "medium",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "medium",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "medium",
+"size": "small"
+}
+],
+"t04": [
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+}
+],
+"t12": [
+{
+"model": "sonnet",
+"effort": "low",
+"size": "medium"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "medium"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "medium"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "medium"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "medium"
+}
+],
+"b01": [
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "medium",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "medium",
+"size": "small"
+}
+],
+"t05": [
+{
+"model": "sonnet",
+"effort": "medium",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "low",
+"size": "small"
+}
+],
+"b03": [
+{
+"model": "sonnet",
+"effort": "medium",
+"size": "medium"
+},
+{
+"model": "sonnet",
+"effort": "medium",
+"size": "medium"
+},
+{
+"model": "sonnet",
+"effort": "medium",
+"size": "medium"
+},
+{
+"model": "sonnet",
+"effort": "medium",
+"size": "medium"
+},
+{
+"model": "sonnet",
+"effort": "medium",
+"size": "medium"
+}
+],
+"b05": [
+{
+"model": "opus",
+"effort": "medium",
+"size": "medium"
+},
+{
+"model": "opus",
+"effort": "medium",
+"size": "medium"
+},
+{
+"model": "opus",
+"effort": "medium",
+"size": "medium"
+},
+{
+"model": "sonnet",
+"effort": "high",
+"size": "medium"
+},
+{
+"model": "opus",
+"effort": "medium",
+"size": "medium"
+}
+],
+"b04": [
+{
+"model": "sonnet",
+"effort": "medium",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "medium",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "medium",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "medium",
+"size": "small"
+},
+{
+"model": "sonnet",
+"effort": "medium",
+"size": "small"
+}
+],
+"t06": [
+{
+"model": "opus",
+"effort": "high",
+"size": "medium"
+},
+{
+"model": "opus",
+"effort": "high",
+"size": "medium"
+},
+{
+"model": "opus",
+"effort": "high",
+"size": "medium"
+},
+{
+"model": "opus",
+"effort": "high",
+"size": "medium"
+},
+{
+"model": "opus",
+"effort": "high",
+"size": "medium"
+}
+],
+"t07": [
+{
+"model": "opus",
+"effort": "medium",
+"size": "medium"
+},
+{
+"model": "opus",
+"effort": "medium",
+"size": "medium"
+},
+{
+"model": "opus",
+"effort": "medium",
+"size": "medium"
+},
+{
+"model": "opus",
+"effort": "medium",
+"size": "medium"
+},
+{
+"model": "opus",
+"effort": "medium",
+"size": "medium"
+}
+],
+"b06": [
+{
+"model": "opus",
+"effort": "high",
+"size": "medium"
+},
+{
+"model": "opus",
+"effort": "high",
+"size": "large"
+},
+{
+"model": "opus",
+"effort": "high",
+"size": "medium"
+},
+{
+"model": "opus",
+"effort": "high",
+"size": "medium"
+},
+{
+"model": "opus",
+"effort": "high",
+"size": "large"
+}
+],
+"t08": [
+{
+"model": "opus",
+"effort": "xhigh",
+"size": "large"
+},
+{
+"model": "opus",
+"effort": "xhigh",
+"size": "large"
+},
+{
+"model": "fable",
+"effort": "high",
+"size": "large"
+},
+{
+"model": "fable",
+"effort": "high",
+"size": "large"
+},
+{
+"model": "fable",
+"effort": "high",
+"size": "large"
+}
+],
+"t10": [
+{
+"model": "opus",
+"effort": "xhigh",
+"size": "large"
+},
+{
+"model": "opus",
+"effort": "xhigh",
+"size": "large"
+},
+{
+"model": "opus",
+"effort": "xhigh",
+"size": "large"
+},
+{
+"model": "opus",
+"effort": "xhigh",
+"size": "large"
+},
+{
+"model": "opus",
+"effort": "high",
+"size": "large"
+}
+],
+"t11": [
+{
+"model": "opus",
+"effort": "xhigh",
+"size": "large"
+},
+{
+"model": "fable",
+"effort": "xhigh",
+"size": "large"
+},
+{
+"model": "fable",
+"effort": "high",
+"size": "large"
+},
+{
+"model": "fable",
+"effort": "xhigh",
+"size": "large"
+},
+{
+"model": "fable",
+"effort": "high",
+"size": "large"
+}
+],
+"t09": [
+{
+"model": "opus",
+"effort": "high",
+"size": "large"
+},
+{
+"model": "fable",
+"effort": "high",
+"size": "large"
+},
+{
+"model": "opus",
+"effort": "high",
+"size": "large"
+},
+{
+"model": "fable",
+"effort": "high",
+"size": "large"
+},
+{
+"model": "opus",
+"effort": "high",
+"size": "large"
+}
+],
+"x01": [
+{
+"model": "fable",
+"effort": "xhigh",
+"size": "large"
+},
+{
+"model": "fable",
+"effort": "xhigh",
+"size": "large"
+},
+{
+"model": "fable",
+"effort": "xhigh",
+"size": "large"
+},
+{
+"model": "fable",
+"effort": "xhigh",
+"size": "large"
+},
+{
+"model": "fable",
+"effort": "xhigh",
+"size": "large"
+}
+],
+"x03": [
+{
+"model": "fable",
+"effort": "xhigh",
+"size": "large"
+},
+{
+"model": "fable",
+"effort": "xhigh",
+"size": "large"
+},
+{
+"model": "fable",
+"effort": "xhigh",
+"size": "large"
+},
+{
+"model": "fable",
+"effort": "xhigh",
+"size": "large"
+},
+{
+"model": "fable",
+"effort": "xhigh",
+"size": "large"
+}
+],
+"x04": [
+{
+"model": "fable",
+"effort": "high",
+"size": "large"
+},
+{
+"model": "fable",
+"effort": "high",
+"size": "large"
+},
+{
+"model": "fable",
+"effort": "high",
+"size": "large"
+},
+{
+"model": "fable",
+"effort": "high",
+"size": "large"
+},
+{
+"model": "fable",
+"effort": "high",
+"size": "large"
+}
+],
+"x02": [
+{
+"model": "fable",
+"effort": "xhigh",
+"size": "medium"
+},
+{
+"model": "fable",
+"effort": "xhigh",
+"size": "medium"
+},
+{
+"model": "fable",
+"effort": "xhigh",
+"size": "medium"
+},
+{
+"model": "fable",
+"effort": "xhigh",
+"size": "medium"
+},
+{
+"model": "fable",
+"effort": "xhigh",
+"size": "medium"
+}
+]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "model-compass",
+  "owner": {
+    "name": "isageum",
+    "url": "https://github.com/isageum"
+  },
+  "plugins": [
+    {
+      "name": "model-compass",
+      "source": "./",
+      "description": "Recommends a Claude model and effort level for each prompt, judged by the strongest model you have."
+    }
+  ]
+}

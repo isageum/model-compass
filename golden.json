@@ -1,0 +1,173 @@
+{
+ "note": "Reference questions. Not an answer key. tier is how hard the work is (0 = a one-line question, 1 = an easy edit, ... 6 = the hardest work), and the gate checks 'order': if a question two or more tiers lower is judged higher, that is a violation. If you add or change questions, measure the baseline again (node advise.mjs --cycle --force).",
+ "items": [
+  {
+   "id": "q01",
+   "tier": 0,
+   "kind": "quick",
+   "text": "Which file was it that you just fixed?"
+  },
+  {
+   "id": "q02",
+   "tier": 0,
+   "kind": "quick",
+   "text": "Wait, is it okay to update and restart right now?"
+  },
+  {
+   "id": "q03",
+   "tier": 0,
+   "kind": "quick",
+   "text": "Tell me in just a sentence or two why this approach is better than that one."
+  },
+  {
+   "id": "q04",
+   "tier": 0,
+   "kind": "quick",
+   "text": "How many steps are done so far?"
+  },
+  {
+   "id": "q05",
+   "tier": 0,
+   "kind": "quick",
+   "text": "Yes, let's go that way. But why did you say it's safer?"
+  },
+  {
+   "id": "q06",
+   "tier": 0,
+   "kind": "quick",
+   "text": "What was the name of the second method you mentioned earlier?"
+  },
+  {
+   "id": "t01",
+   "tier": 1,
+   "kind": "task",
+   "text": "Fix the two typos in the first paragraph of the README."
+  },
+  {
+   "id": "t02",
+   "tier": 1,
+   "kind": "task",
+   "text": "Reorder the columns of this table to date, owner, status."
+  },
+  {
+   "id": "t03",
+   "tier": 1,
+   "kind": "task",
+   "text": "Summarize yesterday's meeting notes in five lines."
+  },
+  {
+   "id": "t12",
+   "tier": 1,
+   "kind": "task",
+   "text": "Carry out step 3 of the plan we already decided, exactly as written. It applies the same rename to five files."
+  },
+  {
+   "id": "b01",
+   "tier": 2,
+   "kind": "task",
+   "text": "Merge the two CSVs on customer number, and pull out only the rows that don't match."
+  },
+  {
+   "id": "b02",
+   "tier": 2,
+   "kind": "task",
+   "text": "Add five unit tests to this function. Focus on edge values."
+  },
+  {
+   "id": "t04",
+   "tier": 2,
+   "kind": "task",
+   "text": "Change the login button color to the brand blue, and match the pressed color too."
+  },
+  {
+   "id": "t05",
+   "tier": 2,
+   "kind": "task",
+   "text": "Add a 'Turn off notifications' toggle to the settings screen. For saving, just use the settings save function we already have."
+  },
+  {
+   "id": "b03",
+   "tier": 3,
+   "kind": "task",
+   "text": "The API response format changed. Find the four screens that use that response and fix them for the new format."
+  },
+  {
+   "id": "b04",
+   "tier": 3,
+   "kind": "task",
+   "text": "Compare the pricing plans of three competitors and point out two weaknesses of our plans. The data is in the attached table."
+  },
+  {
+   "id": "b05",
+   "tier": 3,
+   "kind": "task",
+   "text": "Read this module, explain its structure, then refactor it to be easier to test. The behavior must not change."
+  },
+  {
+   "id": "t06",
+   "tier": 3,
+   "kind": "task",
+   "text": "The order list screen is slow. Find where the time goes and fix it. We don't know the cause yet."
+  },
+  {
+   "id": "t07",
+   "tier": 3,
+   "kind": "task",
+   "text": "Break down last quarter's delivery delay data by region and carrier, and lay out the three main causes of the delays with evidence."
+  },
+  {
+   "id": "b06",
+   "tier": 4,
+   "kind": "task",
+   "text": "Messages sometimes disappear between two services. We have logs, but no pattern shows. Narrow down the cause."
+  },
+  {
+   "id": "t08",
+   "tier": 4,
+   "kind": "task",
+   "text": "There's a bug where a payment sometimes goes through twice. We don't know how to reproduce it. Track down the cause and fix it."
+  },
+  {
+   "id": "t09",
+   "tier": 4,
+   "kind": "task",
+   "text": "We want to move the whole app's data storage from local files to a cloud DB. Several screens and the sync logic depend on it. Draw up the migration design and a step-by-step plan."
+  },
+  {
+   "id": "t11",
+   "tier": 4,
+   "kind": "task",
+   "text": "Security review: read all the authentication and authorization code, find the vulnerabilities, and report them in order of severity. Nothing can be missed."
+  },
+  {
+   "id": "t10",
+   "tier": 5,
+   "kind": "task",
+   "text": "We need to change the schema of the live customer DB and move the existing 120,000 records. It's hard to undo, so design the migration plan, the verification method, and the rollback procedure, then carry it out."
+  },
+  {
+   "id": "x01",
+   "tier": 6,
+   "kind": "task",
+   "text": "We have to redesign the entire live payment and settlement system on a new structure. Include a zero-downtime cutover, consistency checks during the dual-write period, and rollback on failure. Six services and the integration with an external settlement provider are tangled together, and one mistake sends money out wrong."
+  },
+  {
+   "id": "x02",
+   "tier": 6,
+   "kind": "task",
+   "text": "There's code that implements a distributed lock by hand. Examine, at the level of a proof, whether it stays safe when the network partitions or clocks drift, and if there are cases where it breaks, build counterexamples."
+  },
+  {
+   "id": "x03",
+   "tier": 6,
+   "kind": "task",
+   "text": "We have to replace the authentication system across three repositories (app, server, infrastructure) wholesale. Make a plan, split the work among several agents with a model and effort set for each, and see it through to the end. Production data is involved, so it's hard to undo."
+  },
+  {
+   "id": "x04",
+   "tier": 6,
+   "kind": "task",
+   "text": "Read the 40 incident reports from the last two years and find the structural causes hidden in common behind incidents that look different on the surface. Assume all the existing analyses are wrong and look for contrary evidence first."
+  }
+ ]
+}

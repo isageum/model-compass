@@ -1,0 +1,17 @@
+{
+  "description": "On every substantive prompt, ask the strongest available model which Claude model and effort level fit the task, and show a one-line recommendation.",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/advise.mjs", "--hook"],
+            "timeout": 75
+          }
+        ]
+      }
+    ]
+  }
+}
