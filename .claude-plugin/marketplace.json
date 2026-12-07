@@ -4,6 +4,9 @@
     "name": "isageum",
     "url": "https://github.com/isageum"
   },
+  "metadata": {
+    "description": "model-compass: per-prompt Claude model and effort recommendations for Claude Code."
+  },
   "plugins": [
     {
       "name": "model-compass",
