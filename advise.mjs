@@ -31,7 +31,7 @@ import { readFileSync } from 'fs';
 import { spawn } from 'child_process';
 import { join } from 'path';
 import { ROOT, sp, readJson, writeJson, readLines, log, cycleLog, config, lock, setNotice, clearNotice, activeNotices, noticesFor, sweepSessions, policyHash } from './lib/state.mjs';
-import { DEFAULT_LADDER, cap, familyOf, guessFamily, versionOf, rankOf, cmpRank, bump, fitToLadder, shouldJudge, parseVerdict, recommend, message, matches, shouldStop, waitContext, plainContext, levelOf } from './lib/core.mjs';
+import { DEFAULT_LADDER, cap, familyOf, guessFamily, versionOf, rankOf, cmpRank, bump, fitToLadder, shouldJudge, typedPart, isBrief, parseVerdict, recommend, message, matches, shouldStop, waitContext, plainContext, levelOf } from './lib/core.mjs';
 import { claudeBin } from './lib/cli.mjs';
 import { normalize, currentLineup, seedLineup, topSeat, diffLineup } from './lib/lineup.mjs';
 import { judge, activeJudge, activeNotes, buildRubric } from './lib/judge.mjs';
@@ -93,21 +93,27 @@ function hook() {
   const sid = input.session_id || 'none';
   const prompt = String(input.prompt || '');
   kickCycle(cfg);
-  if (!shouldJudge(prompt, cfg.min_prompt_chars)) return;
+  // The app sometimes sends an instruction with a note in front of it (in a session with linked sessions, almost every time). Strip it and decide on what the person typed.
+  const { text: typed, noted } = typedPart(prompt);
+  if (!shouldJudge(typed, cfg.min_prompt_chars)) return;
   const lineup = currentLineup(cfg);
   if (!lineup) return;
   const t0 = new Date();
-  const st = readState(input.transcript_path, prompt);
+  const st = readState(input.transcript_path, prompt, input.session_id);
   const rec = findAppRecord(sid);
+  const app = rec ? appCurrent(rec) : null;
+  // The first message another session sent when it started this one is not a person's instruction. It is not judged; only the fact that it was skipped goes into the log (no text).
+  if (isBrief(noted, st.fresh, app?.titleSource)) { log({ kind: 'skip', why: 'brief', session: sid }); return; }
   // Current model and effort: from the hook input if it says (it does not today), otherwise the app's session record (same values as the menu, correct right after a switch), otherwise the last response in the transcript.
   const given = input.model ? { model: typeof input.model === 'string' ? input.model : input.model.id, effort: typeof input.effort === 'string' ? input.effort : input.effort?.level ?? null } : null;
-  const current = given?.model ? given : (rec && appCurrent(rec)) || st.current;
-  const res = judge({ prompt, lastText: st.lastText, cfg, lineup });
+  const current = given?.model ? given : app || st.current;
+  const res = judge({ prompt: typed, lastText: st.lastText, cfg, lineup }); // the judge gets only what the person typed (a note carries the titles of other sessions)
   const wait = !!rec && shouldStop(res.verdict, current, { lineup, policy: cfg, mode: cfg.block_on || 'model', midTurn: st.midTurn, contextTokens: st.contextTokens, smallContext: cfg.worth?.small_context_tokens });
   log({
     id: `${sid.slice(0, 8)}-${t0.getTime().toString(36)}`, t0: t0.toISOString(), session: sid, tp: input.transcript_path || undefined, ms: res.ms,
     verdict: res.verdict, current: current && { model: current.model, effort: current.effort }, judge: res.judgeId, effort: res.effort, shape: res.shape, cost: res.cost,
-    waited: wait, mid: st.midTurn || undefined, ctx: st.contextTokens ?? undefined, healed: res.healed || undefined, error: res.error, tokens: tokens(res.usage || {}),
+    waited: wait, mid: st.midTurn || undefined, ctx: st.contextTokens ?? undefined, noted: noted || undefined, fresh: st.fresh || undefined,
+    healed: res.healed || undefined, error: res.error, tokens: tokens(res.usage || {}),
   });
   afterJudge(res, current, cfg, lineup);
 
@@ -268,6 +274,13 @@ function selfTest() {
   ok('a new task is judged', shouldJudge('Fix the bug where the app freezes when the password is wrong on the login screen'));
   ok('the hook skips questions about the next task', !shouldJudge('Recommend a model for the next task') && !shouldJudge('In the task order, which model suits the next step?') && !shouldJudge('next task model?'));
   ok('an ordinary instruction that mentions "model" is still judged', shouldJudge('Add a refund column to the payment model table') && shouldJudge('Update the user model, then in the next step add tests'));
+  // the note the app puts in front of an instruction
+  const NOTE = '<system-reminder>\nTwo linked sessions: one is running and one is idle.\n</system-reminder>';
+  ok('note: stripping it leaves what the person typed (one note or two)', (() => { const a = typedPart(`${NOTE}\ncommit`), b = typedPart(`${NOTE}\n${NOTE}\n\nFix the login bug`); return a.text === 'commit' && a.noted && b.text === 'Fix the login bug' && b.noted; })());
+  ok('note: without one the text is unchanged', (() => { const a = typedPart('  Fix the login bug '); return a.text === 'Fix the login bug' && !a.noted; })());
+  ok('an instruction after a note is judged, a short continuation after a note is skipped', shouldJudge(typedPart(`${NOTE}\nFix the bug where the app freezes when the password is wrong on the login screen`).text) && !shouldJudge(typedPart(`${NOTE}\nproceed`).text) && !shouldJudge(typedPart(`${NOTE}\n/code-review high`).text));
+  ok('a note alone, or a note followed by another tag, is skipped', !shouldJudge(typedPart(NOTE).text) && !shouldJudge(typedPart(`${NOTE}\n<side-sessions-event>Another session finished its turn. Carry on with the next step.</side-sessions-event>`).text) && !shouldJudge(typedPart('<system-reminder>text after a note that is never closed is not stripped').text));
+  ok('brief: only when all three hold (a note, the first message of the session, a title set by a tool)', isBrief(true, true, 'tool') && !isBrief(false, true, 'tool') && !isBrief(true, false, 'tool') && !isBrief(true, true, null) && !isBrief(true, true, 'auto'));
   // reading verdicts
   ok('extracts the JSON', parseVerdict('Answer: {"model":"sonnet","effort":"medium","why":"simple fix"}', L)?.model === 'sonnet');
   ok('reads size and reaction too', (() => { const v = parseVerdict('{"model":"opus","effort":"high","size":"large","prev":"redo","why":"x"}', L); return v.size === 'large' && v.prev === 'redo'; })());
@@ -354,6 +367,14 @@ function selfTest() {
   const said = JSON.stringify({ type: 'user', timestamp: at(5), message: { role: 'user', content: 'proceed' } });
   ok('watcher: app-inserted messages, task notices, tool results and command records are not a person speaking', !humanSince(notHuman, Date.now()));
   ok('watcher: only counts what a person sent after the watcher started', humanSince([...notHuman, said], Date.now()) && !humanSince([said], Date.now() + 10000));
+  const saidNoted = JSON.stringify({ type: 'user', timestamp: at(5), message: { role: 'user', content: [{ type: 'text', text: NOTE }, { type: 'text', text: 'proceed' }] } });
+  const notHumanNoted = [
+    { type: 'user', timestamp: at(5), message: { role: 'user', content: NOTE } },
+    { type: 'user', timestamp: at(5), message: { role: 'user', content: `${NOTE}\n<side-sessions-event>Another session finished its turn.</side-sessions-event>` } },
+    { type: 'user', timestamp: at(5), message: { role: 'user', content: [{ type: 'text', text: NOTE }, { type: 'text', text: '<task-notification> <task-id>x</task-id>' }] } },
+  ].map((e) => JSON.stringify(e));
+  ok('watcher: a person\'s message with an app note in front is still a person speaking', humanSince([...notHuman, saidNoted], Date.now()));
+  ok('watcher: a note alone, or a note followed by news from another session or a task notice, is not a person speaking', !humanSince(notHumanNoted, Date.now()));
   console.log(fail ? `${fail} failed` : 'all passed');
   process.exit(fail ? 1 : 0);
 }

@@ -12,6 +12,7 @@ import { tmpdir } from 'os';
 import { join, dirname } from 'path';
 import { spawnSync } from 'child_process';
 import { fileURLToPath } from 'url';
+import { caseInput, turnsOf } from '../lib/transcript.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = dirname(HERE);
@@ -90,7 +91,13 @@ function session(w, sid, { model = 'claude-opus-5-5', effort = 'high', appRecord
     push({ type: 'user', timestamp: iso(at + 300), uuid: `r${n}`, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `t${n}`, content: 'ok' }] } });
   };
   s.queueOnly = (text, at = Date.now()) => push({ type: 'queue-operation', operation: 'enqueue', timestamp: iso(at), content: text });
-  s.setApp = (m, e) => writeFileSync(join(w.app, 'a', 'b', `local_${sid}.json`), JSON.stringify({ cliSessionId: sid, model: m, effort: e, latestUserFrameAt: 1 }));
+  /** A person's message that the app sent with notes in front: the content is several blocks, and the queue record carries no text (same shape as the real record). */
+  s.userNoted = (notes, text, at = Date.now()) => {
+    push({ type: 'queue-operation', operation: 'enqueue', timestamp: iso(at - 20) });
+    push({ type: 'queue-operation', operation: 'dequeue', timestamp: iso(at - 10) });
+    push({ type: 'user', timestamp: iso(at), uuid: `u${++n}`, message: { role: 'user', content: [...notes, text].map((x) => ({ type: 'text', text: x })) } });
+  };
+  s.setApp = (m, e, extra = {}) => writeFileSync(join(w.app, 'a', 'b', `local_${sid}.json`), JSON.stringify({ cliSessionId: sid, model: m, effort: e, latestUserFrameAt: 1, ...extra }));
   if (appRecord) s.setApp(model, effort);
   /** Calls the hook with the real input shape. Returns the context text handed to the session's Claude ('' = nothing said). */
   s.hook = (prompt, { input = {}, env = {}, write = true } = {}) => {
@@ -361,7 +368,108 @@ scenario('A message sent mid-turn', 'A message sent while work is running does n
   t.ok('recorded in the log as "mid-turn"', w.lines('log.jsonl').pop().mid === true);
 });
 
-scenario('A person changes the policy', 'When the policy file is edited, a cycle runs right away at the next instruction to apply it. Even a judge pinned lower moves only after verification', (t) => {
+scenario('The app puts a note in front of an instruction', 'In a session with linked sessions the app sends the person\'s instruction with a note in front. The typed text is still judged. The first message another session sent when it started this one is not judged; only the fact that it was skipped is recorded', (t) => {
+  const w = installed();
+  // If the note text reached the judge, the first answer (Fable·max) would come out. If only the typed text reaches it, the second answer (Sonnet·medium) comes out.
+  w.spec.answers = [{ match: 'linked sessions', verdict: { model: 'fable', effort: 'max', size: 'large' } }, { match: 'bug', verdict: { model: 'sonnet', effort: 'medium', size: 'small' } }];
+  const NOTE = '<system-reminder>\nTwo linked sessions: one is running and one is idle.\n</system-reminder>';
+  const judged = () => w.calls().length;
+  const rows = () => w.lines('log.jsonl');
+
+  // A. An instruction with a note in front, in a conversation already under way
+  const a = session(w, 's-noted', { model: 'claude-opus-5-5', effort: 'high' });
+  a.user('Take a look around the order screen', Date.now() - 60000); a.assistant('Looked around.', { at: Date.now() - 50000 });
+  const atA = Date.now();
+  a.userNoted([NOTE], PROMPT, atA);
+  const ctxA = a.hook(`${NOTE}\n${PROMPT}`, { write: false });
+  const rowA = rows().pop();
+  t.ok('an instruction with a note in front is judged too, and gets a moment to switch when the model differs', ctxA.includes('🧭 Recommended Sonnet·high') && ctxA.includes('--wait-switch --session s-noted'), ctxA.slice(0, 160));
+  t.ok('the judge received only what the person typed (the note did not reach it)', w.calls().pop()?.answer === 'sonnet·medium', w.calls().pop()?.answer);
+  t.ok('the log records that a note was attached, and holds none of the note text', rowA.noted === true && rowA.waited === true && !rowA.mid && !rowA.fresh && !JSON.stringify(rowA).includes('linked sessions'), JSON.stringify(rowA).slice(0, 300));
+  t.ok('when the learning loop takes a past instruction back out, it takes only the typed text', caseInput(a.file, iso(atA))?.prompt === PROMPT);
+  const turns = turnsOf(a.file);
+  t.ok('a message with a note in front starts a new turn too (it is not folded into the turn before)', turns.length === 2 && turns[1].len === PROMPT.length, `${turns.length} turns`);
+
+  // B. A short continuation after a note, or news from another session after a note, is skipped (no model call)
+  a.assistant();
+  const n1 = judged(), l1 = rows().length;
+  a.userNoted([NOTE, NOTE], 'commit');
+  const ctxB = a.hook(`${NOTE}\n${NOTE}\ncommit`, { write: false });
+  const ctxC = a.hook(`${NOTE}\n<side-sessions-event>\nA session you started finished its turn. It says it fixed the login bug.\n</side-sessions-event>`, { write: false });
+  t.ok('a short continuation after a note is skipped', ctxB === '' && ctxC === '' && judged() === n1 && rows().length === l1);
+
+  // C. A message sent while work is running, with a note in front: recognized as "mid-turn" even though the queue record carries no text
+  const m = session(w, 's-noted-mid', { model: 'claude-opus-5-5', effort: 'high' });
+  m.user('Rewrite the whole order screen'); m.midTurn();
+  m.queueOnly(undefined);
+  const ctxD = m.hook(`${NOTE}\n${PROMPT}`, { write: false });
+  t.ok('mid-turn: the recommendation shows but it does not wait', ctxD.includes('🧭 Recommended Sonnet·high') && !ctxD.includes('--wait-switch') && rows().pop().mid === true);
+
+  // D. A session another session started: its first message (the brief) is not a person's instruction
+  const BRIEF = 'Take over the release preparation. Sort the login screen bug list and translate the manual into English. When done, report what you changed.';
+  const b = session(w, 's-launched', { model: 'claude-opus-5-5', effort: 'high' });
+  b.setApp('claude-opus-5-5', 'high', { titleSource: 'tool' });
+  const n2 = judged();
+  const ctxE = b.hook(`${NOTE}\n\n${BRIEF}`, { write: false }); // while the transcript file does not exist yet
+  const rowE = rows().pop();
+  t.ok('the first message of a started session is not judged (no model call, nothing said to the session)', ctxE === '' && judged() === n2);
+  t.ok('the fact that it was skipped stays in the log, with no text', rowE.kind === 'skip' && rowE.why === 'brief' && rowE.session === 's-launched' && !JSON.stringify(rowE).includes('release preparation'), JSON.stringify(rowE));
+  b.user(`${NOTE}\n\n${BRIEF}`); // the same holds when the hook runs after that message is already written to the record
+  const ctxE2 = b.hook(`${NOTE}\n\n${BRIEF}`, { write: false });
+  t.ok('the same holds when the first message is already in the record', ctxE2 === '' && judged() === n2 && rows().pop().why === 'brief');
+  b.assistant('The release preparation is done.');
+  b.userNoted([NOTE], PROMPT);
+  const ctxF = b.hook(`${NOTE}\n${PROMPT}`, { write: false });
+  t.ok('even in a started session, an instruction a person comes and types is judged', ctxF.includes('🧭 Recommended Sonnet·high') && rows().pop().noted === true);
+
+  // D-2. A fork: a session started from a copy of another session's conversation. The record is long, so only its end is read; if no response of this session follows the copied lines (which carry the original session's id), it is still the first message
+  const f = session(w, 's-forked', { model: 'claude-opus-5-5', effort: 'high' });
+  f.setApp('claude-opus-5-5', 'high', { titleSource: 'tool' });
+  const raw = (o) => appendFileSync(f.file, JSON.stringify(o) + '\n');
+  for (let k = 0; k < 70; k++) {
+    raw({ sessionId: 's-parent', type: 'user', timestamp: iso(Date.now() - 9e6 + k * 2000), uuid: `pu${k}`, message: { role: 'user', content: `Old instruction ${k} ${'x'.repeat(9000)}` } });
+    raw({ sessionId: 's-parent', type: 'assistant', timestamp: iso(Date.now() - 9e6 + k * 2000 + 1000), effort: 'high', uuid: `pa${k}`, message: { id: `msg_p${k}`, role: 'assistant', model: 'claude-opus-5-5', content: [{ type: 'text', text: 'Done.' }], stop_reason: 'end_turn', usage: { input_tokens: 10, cache_read_input_tokens: 40000, output_tokens: 20 } } });
+  }
+  raw({ sessionId: 's-forked', type: 'assistant', timestamp: iso(Date.now() - 1000), uuid: 'syn', message: { id: 'msg_syn', role: 'assistant', model: '<synthetic>', content: [{ type: 'text', text: 'No response requested.' }], stop_reason: 'stop_sequence' } });
+  const n3 = judged();
+  const ctxK = f.hook(`${NOTE}\n\n${BRIEF}`, { write: false });
+  t.ok('the first message of a session started from a copied conversation is not judged either', ctxK === '' && judged() === n3 && rows().pop().why === 'brief', JSON.stringify(rows().pop()).slice(0, 200));
+  f.user(`${NOTE}\n\n${BRIEF}`); f.assistant('The work is done.');
+  f.userNoted([NOTE], PROMPT);
+  t.ok('once that session has responded, an instruction a person types is judged', f.hook(`${NOTE}\n${PROMPT}`, { write: false }).includes('🧭 Recommended Sonnet·high') && !rows().pop().fresh);
+  // D-3. A started session that has run for a long time: even when no response line shows in the end of the record (after a very long paste), it is not taken for a first message
+  const g = session(w, 's-long', { model: 'claude-opus-5-5', effort: 'high' });
+  g.setApp('claude-opus-5-5', 'high', { titleSource: 'tool' });
+  g.user(`${NOTE}\n\n${BRIEF}`, Date.now() - 80000); g.assistant('The work is done.', { at: Date.now() - 70000 });
+  g.user(`Use this record for reference ${'y'.repeat(600000)}`, Date.now() - 60000);
+  g.userNoted([NOTE], PROMPT);
+  t.ok('a long-running session is not taken for a first message even when no response shows in the end of the record; it is judged', g.hook(`${NOTE}\n${PROMPT}`, { write: false }).includes('🧭 Recommended Sonnet·high') && !rows().pop().fresh);
+  // D-4. The day the session id the hook receives stops matching the id written in the record: treating every line as copied would mean "always the first message", and a person's messages would be skipped from then on. That does not happen
+  const x = session(w, 's-mismatch', { model: 'claude-opus-5-5', effort: 'high' });
+  x.setApp('claude-opus-5-5', 'high', { titleSource: 'tool' });
+  const rawX = (o) => appendFileSync(x.file, JSON.stringify({ sessionId: 's-other-id', ...o }) + '\n');
+  rawX({ type: 'user', timestamp: iso(Date.now() - 60000), uuid: 'xu', message: { role: 'user', content: `${NOTE}\n\n${BRIEF}` } });
+  rawX({ type: 'assistant', timestamp: iso(Date.now() - 50000), effort: 'high', uuid: 'xa', message: { id: 'msg_x', role: 'assistant', model: 'claude-opus-5-5', content: [{ type: 'text', text: 'The work is done.' }], stop_reason: 'end_turn', usage: { input_tokens: 10, cache_read_input_tokens: 40000, output_tokens: 20 } } });
+  t.ok('even when the session id does not match the record, a person\'s message after a response is judged', x.hook(`${NOTE}\n${PROMPT}`, { write: false }).includes('🧭 Recommended Sonnet·high') && !rows().pop().fresh);
+
+  // E. The first message of a session a person opened: judged even with a note in front (no tool set the title)
+  const h = session(w, 's-human-first', { model: 'claude-opus-5-5', effort: 'high' });
+  const ctxG = h.hook(`${NOTE}\n${PROMPT}`, { write: false });
+  const rowG = rows().pop();
+  t.ok('the first message of a session a person opened is judged even with a note in front, and recorded as a first message', ctxG.includes('🧭 Recommended Sonnet·high') && rowG.noted === true && rowG.fresh === true, JSON.stringify(rowG).slice(0, 300));
+  // F. Known limit: when the first message of a started session arrives without a note, nothing tells it apart from a person's message, so it is judged as before
+  const p = session(w, 's-plain-first', { model: 'claude-opus-5-5', effort: 'high' });
+  p.setApp('claude-opus-5-5', 'high', { titleSource: 'tool' });
+  const ctxH = p.hook(PROMPT, { write: false });
+  t.ok('a first message with no note is judged as before (known limit)', ctxH.includes('🧭 Recommended Sonnet·high') && !rows().pop().noted);
+
+  // G. While waiting, if the person sends a message with a note in front, the watcher notices and steps back (it used to miss it and keep waiting)
+  a.userNoted([NOTE], 'Just go ahead with the current settings', Date.now() + 1500);
+  const r = w.run(['--wait-switch', '--session', 's-noted', '--timeout', '8']);
+  t.ok('the watcher notices a person\'s message that has a note in front', r.stdout.startsWith('direct:') && rows().pop().kind === 'wait-direct', r.stdout.slice(0, 120));
+});
+
+scenario('A person changes the policy','When the policy file is edited, a cycle runs right away at the next instruction to apply it. Even a judge pinned lower moves only after verification', (t) => {
   const w = installed();
   w.cfg.judge_effort = 'high';
   const s = session(w, 's-pol');

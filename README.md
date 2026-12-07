@@ -24,7 +24,7 @@ The tool also runs itself. When a new model appears, it notices, upgrades the ju
 | Family ranking | `families: [sonnet, opus, fable]` | Lowest first. **The machine never ranks a new family on its own.** |
 | Excluded families | `exclude: [haiku]` | Left out of recommendations. |
 | Pausing | `block_on: model` | If the recommended **model** differs from the current one, work does not start, so you have time to switch. Other values: `worth` (only when the switch is likely to pay off), `any`, `never`. |
-| Prompts to judge | `min_prompt_chars: 12` | Short replies such as "ok" or "go on", and slash commands, are skipped. |
+| Prompts to judge | `min_prompt_chars: 12` | Short replies such as "ok" or "go on", and slash commands, are skipped. When the desktop app puts a note in front of what you typed, the note is taken off first and only what you typed is judged. The first message of a session that another session started is a brief written by a model; when the app puts a note in front of it, it is skipped. |
 | Your own rules | `local_rules: []` | Rules of your own to add to the judging criteria. Empty by default (example below). |
 
 Example of `local_rules` (one line per rule, written for your own way of working):
@@ -106,12 +106,12 @@ In Claude Code:
 
 | What | When | Where |
 |---|---|---|
-| Calls your local `claude` command to get a verdict. It sends the prompt text (first 4,000 characters) and the tail of the previous Claude response | On each substantive prompt (short replies and slash commands are skipped) | Anthropic, under your own account and usage. Nothing is sent anywhere else |
+| Calls your local `claude` command to get a verdict. It sends the text you typed (first 4,000 characters; a note the app put in front of it is taken off first) and the tail of the previous Claude response | On each substantive prompt (short replies and slash commands are skipped, and so is the brief that opens a session started by another session when the app puts a note in front of it) | Anthropic, under your own account and usage. Nothing is sent anywhere else |
 | Solves the 28 reference questions with the same call | On first install, when the judge or the rubric changes, and when the 30-day check finds that verdicts have moved | Anthropic. About $4 per run |
 | Re-extracts the prompts of a few past judgments from transcripts and judges them again (the effect check for a learned note) | Every 7 days, and only when more than 8 usable new records have accumulated | Anthropic. About $3 per cycle |
 | Reads transcripts (`~/.claude/projects/`): the current model and effort, the tail of the previous response, the model and request count actually used after a verdict | On each prompt, and in learning cycles | Read only |
-| Reads the desktop app's session files (macOS: `~/Library/Application Support/Claude/claude-code-sessions/`) for the current model and effort, and finds the `claude` binary the app installed | On each prompt | Read only |
-| Writes state: the verdict log (the verdict, the judge's one-sentence reason, the transcript file path, cost, time), lineup, baseline, learned notes | On each prompt and each cycle | `~/.claude/model-compass/`. The prompt text is not written |
+| Reads the desktop app's session files (macOS: `~/Library/Application Support/Claude/claude-code-sessions/`) for the current model and effort and for whether a tool set the session's title (the sign that another session started it), and finds the `claude` binary the app installed | On each prompt | Read only |
+| Writes state: the verdict log (the verdict, the judge's one-sentence reason, the transcript file path, cost, time; for a skipped brief, one line with the session id only), lineup, baseline, learned notes | On each prompt and each cycle | `~/.claude/model-compass/`. The prompt text is not written |
 | Starts background Node processes: one cycle of the loops, and a model-switch watcher (up to 10 minutes) | Every 6 hours, or after an app update; when the recommended model differs from the current one | Inside your computer |
 
 ## Commands
@@ -195,8 +195,8 @@ node advise.mjs --self-test
 node test/scenarios.mjs
 ```
 
-- `--self-test` checks the pure computation against known answers (67 checks).
-- `test/scenarios.mjs` uses a fake `claude` to invent "lineups that have not arrived yet" and runs every situation in the table above: 18 scenarios, 102 checks, about a minute, no cost (macOS and Linux). The fake `claude` imitates the shape the real `claude` returns. Its judge answers are replayed from `test/replay.json`, which holds answers the real judge gave to the Korean-language reference questions; the fake judge replays them by question id.
+- `--self-test` checks the pure computation against known answers (74 checks).
+- `test/scenarios.mjs` uses a fake `claude` to invent "lineups that have not arrived yet" and runs every situation in the table above, plus the app putting a note in front of a prompt: 19 scenarios, 120 checks, about a minute, no cost (macOS and Linux). The fake `claude` imitates the shape the real `claude` returns. Its judge answers are replayed from `test/replay.json`, which holds answers the real judge gave to the Korean-language reference questions; the fake judge replays them by question id.
 - The experiments and measurements with a real model are in the report in `docs/`.
 
 ## Cost and limits (measurements are in the report)
@@ -208,6 +208,7 @@ node test/scenarios.mjs
 - Following the recommendation is up to you. Switching models makes the new model re-read the conversation so far (around $1 at the median on a long conversation). If the task is small, the switch costs more than the task. In the longer history, staying on a lower model for 20 or more requests paid off in 5 of 6 cases, and returning within 20 requests paid off in 1 of 7.
 - One baseline run: 140 judgments, about $4.1. It is measured only on first install, when the judge changes, and when the rubric text changes.
 - The current model and effort are read from the app's session files. **That file is not documented**, so it may become unreadable when the app changes. In that case the tool does not make you wait; it falls back to the transcript.
+- Reading past the app's note, and telling a brief from a person's first message, rely on two more undocumented things: the note the app puts in front of a message (a `<system-reminder>` block), and the title field in the same session file. They fail in different directions. If the title field changes, or the app stops adding the note, a brief is judged instead of skipped. If the app wraps its note in a different tag, the note is not taken off, and a prompt with a note in front is skipped with no verdict and no log line. A brief that arrives with no note in front is still judged, and when the recommended model differs it can hold a started session for up to 10 minutes. The brief rule was checked by replaying past transcripts and has not been watched live yet.
 - Reading the lineup relies on a control request (`initialize`) that the Agent SDK uses. The model-list format in the response is documented, but the raw request shape is only partly documented.
 - A session cannot change its own model. You switch in the menu.
 - The judge's "why" text and the learned notes are text written by a model. Because they enter the log and the rubric, they are filtered on the way in: one line, a length limit, and no policy words.
